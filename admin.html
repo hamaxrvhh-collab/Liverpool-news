@@ -39,8 +39,10 @@ const say=t=>$('msg').textContent=t;
 const guess=()=>{const h=location.hostname;if(!h.endsWith('.github.io'))return'';const u=h.split('.')[0];return u+'/'+(location.pathname.split('/').filter(Boolean).filter(p=>!p.endsWith('.html'))[0]||h)};
 $('repo').value=store.get('repo')||guess();$('tok').value=store.get('tok');$('set').open=!store.get('tok');
 
+const token=()=>$('tok').value.replace(/[^A-Za-z0-9_]/g,'');
 async function api(path,opt={}){
-  const r=await fetch(`https://api.github.com/repos/${$('repo').value.trim()}/contents/${path}`,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+$('tok').value.trim(),Accept:'application/vnd.github+json'}});
+  if(!/^(github_pat_|ghp_)/.test(token()))throw new Error('token');
+  const r=await fetch(`https://api.github.com/repos/${$('repo').value.trim()}/contents/${path}`,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+token(),Accept:'application/vnd.github+json'}});
   if(r.status===404&&!opt.method)return null;
   if(!r.ok)throw new Error(r.status);
   return r.json();
@@ -55,7 +57,7 @@ async function load(){
   return{sha:f?.sha,head:all.filter(l=>l.startsWith('#')),blocks:all.filter(l=>!l.startsWith('#')).join('\n').split(/\n\s*\n/).map(b=>b.trim()).filter(Boolean)};
 }
 const write=(n,blocks)=>put('news.txt',enc([n.head.join('\n'),...blocks].filter(Boolean).join('\n\n')+'\n'),n.sha);
-const why=e=>({401:'تۆکنەکە هەڵەیە یان بەسەرچووە.',403:'تۆکنەکە مۆڵەتی نووسینی نییە.',404:'ڕیپۆکە نەدۆزرایەوە. ناو و تۆکن بپشکنە.',409:'فایلەکە گۆڕاوە، دووبارە هەوڵ بدەوە.'}[e.message]||'سەرنەکەوت. ئینتەرنێت و ڕێکخستن بپشکنە.');
+const why=e=>({token:'تۆکنەکە تەواو نییە: دەبێت بە github_pat_ دەست پێ بکات. دووبارە پەیستی بکە.',422:'GitHub داواکارییەکەی ڕەت کردەوە (422).',401:'تۆکنەکە هەڵەیە یان بەسەرچووە.',403:'تۆکنەکە مۆڵەتی نووسینی نییە.',404:'ڕیپۆکە نەدۆزرایەوە. ناو و تۆکن بپشکنە.',409:'فایلەکە گۆڕاوە، دووبارە هەوڵ بدەوە.'}[e.message]||'سەرنەکەوت: '+e.message);
 
 async function show(){
   if(!$('tok').value||!$('repo').value)return;
