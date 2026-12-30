@@ -1,0 +1,104 @@
+<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>زیادکردنی هەواڵ</title>
+<style>
+:root{--red:#b60005;--bg:#f7f1f1;--card:#fff;--tx:#1d1d1d;--mut:#6d6263;--line:#e4d6d7;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#140b0c;--card:#231517;--tx:#f5eded;--mut:#b9a7a9;--line:#47292d;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:1rem/1.8 system-ui,sans-serif}
+header{background:var(--red);color:#fff;padding:22px 16px 46px;text-align:center}h1{margin:0;font-size:1.5rem}header p{margin:0;color:#ffd23f}
+main{max-width:560px;margin:-28px auto 30px;padding:0 14px}
+.box{background:var(--card);border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 4px 18px #0002}
+label{display:block;font-weight:700;margin:10px 0 4px}
+input,textarea{width:100%;font:inherit;color:inherit;background:transparent;border:1.5px solid var(--line);border-radius:10px;padding:10px}
+input:focus,textarea:focus{outline:2px solid var(--red)}
+button{width:100%;font:inherit;font-weight:700;background:var(--red);color:#fff;border:0;border-radius:12px;padding:13px;margin-top:14px;cursor:pointer}
+button:disabled{opacity:.5}summary{cursor:pointer;font-weight:700}
+#pre{display:none;width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin-top:8px}
+#msg{text-align:center;font-weight:700;min-height:1.8em;margin:8px 0 0}
+.item{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0}.item span{flex:1}
+.item button{width:auto;margin:0;padding:4px 14px;background:transparent;color:var(--tx);border:1.5px solid var(--line)}
+</style></head><body>
+<header><h1>زیادکردنی هەواڵ</h1><p>Liverpool Kurdish News</p></header>
+<main>
+<details class="box" id="set"><summary>ڕێکخستن (تەنها یەکجار)</summary>
+<label for="repo">ناوی ڕیپۆ</label><input id="repo" dir="ltr" placeholder="username/repository">
+<label for="tok">تۆکنی GitHub</label><input id="tok" dir="ltr" type="password" autocomplete="off">
+<button id="save">پاشەکەوتکردن</button></details>
+<div class="box">
+<label for="t">سەردێڕ</label><input id="t">
+<label for="b">دەقی هەواڵ</label><textarea id="b" rows="5"></textarea>
+<label for="f">وێنە (ئارەزوومەندانە)</label><input id="f" type="file" accept="image/*"><img id="pre" alt="">
+<label for="l">لینکی سەرچاوە (ئارەزوومەندانە)</label><input id="l" dir="ltr" type="url" placeholder="https://">
+<button id="pub">بڵاوکردنەوە</button><p id="msg" role="status"></p></div>
+<div class="box"><b>هەواڵەکانت</b><div id="list"></div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const store={get:k=>{try{return localStorage.getItem(k)||''}catch{return''}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+const say=t=>$('msg').textContent=t;
+const guess=()=>{const h=location.hostname;if(!h.endsWith('.github.io'))return'';const u=h.split('.')[0];return u+'/'+(location.pathname.split('/').filter(Boolean).filter(p=>!p.endsWith('.html'))[0]||h)};
+$('repo').value=store.get('repo')||guess();$('tok').value=store.get('tok');$('set').open=!store.get('tok');
+
+async function api(path,opt={}){
+  const r=await fetch(`https://api.github.com/repos/${$('repo').value.trim()}/contents/${path}`,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+$('tok').value.trim(),Accept:'application/vnd.github+json'}});
+  if(r.status===404&&!opt.method)return null;
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+}
+const enc=s=>{let x='';new TextEncoder().encode(s).forEach(c=>x+=String.fromCharCode(c));return btoa(x)};
+const dec=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const put=(path,content,sha)=>api(path,{method:'PUT',body:JSON.stringify({message:'هەواڵ',content,sha})});
+async function load(){
+  const f=await api('news.txt');
+  if(!f){await api('index.html').then(x=>{if(!x)throw new Error(404)});}
+  const all=f?dec(f.content).replace(/\r/g,'').split('\n'):[];
+  return{sha:f?.sha,head:all.filter(l=>l.startsWith('#')),blocks:all.filter(l=>!l.startsWith('#')).join('\n').split(/\n\s*\n/).map(b=>b.trim()).filter(Boolean)};
+}
+const write=(n,blocks)=>put('news.txt',enc([n.head.join('\n'),...blocks].filter(Boolean).join('\n\n')+'\n'),n.sha);
+const why=e=>({401:'تۆکنەکە هەڵەیە یان بەسەرچووە.',403:'تۆکنەکە مۆڵەتی نووسینی نییە.',404:'ڕیپۆکە نەدۆزرایەوە. ناو و تۆکن بپشکنە.',409:'فایلەکە گۆڕاوە، دووبارە هەوڵ بدەوە.'}[e.message]||'سەرنەکەوت. ئینتەرنێت و ڕێکخستن بپشکنە.');
+
+async function show(){
+  if(!$('tok').value||!$('repo').value)return;
+  try{
+    const n=await load();$('list').textContent='';
+    if(!n.blocks.length)$('list').textContent='هێشتا هیچ هەواڵێکت زیاد نەکردووە.';
+    n.blocks.forEach(b=>{
+      const row=document.createElement('div'),s=document.createElement('span'),d=document.createElement('button');
+      row.className='item';s.textContent=b.split('\n').find(l=>!/^(https?:|\S+\.(jpe?g|png|webp|gif)$)/i.test(l))||b;d.textContent='سڕینەوە';
+      let sure=false;
+      d.onclick=async()=>{
+        if(!sure){sure=true;d.textContent='دڵنیای؟';return}
+        d.disabled=true;
+        try{const m=await load();const i=m.blocks.indexOf(b);if(i>-1){m.blocks.splice(i,1);await write(m,m.blocks)}say('سڕایەوە.');await show()}catch(e){say(why(e));d.disabled=false}
+      };
+      row.append(s,d);$('list').append(row);
+    });
+  }catch(e){say(why(e))}
+}
+$('save').onclick=()=>{store.set('repo',$('repo').value.trim());store.set('tok',$('tok').value.trim());$('set').open=false;say('پاشەکەوت کرا.');show()};
+$('f').onchange=()=>{const f=$('f').files[0];$('pre').style.display=f?'block':'none';if(f)$('pre').src=URL.createObjectURL(f)};
+async function photo(file){
+  const img=await createImageBitmap(file),k=Math.min(1,1200/Math.max(img.width,img.height)),c=document.createElement('canvas');
+  c.width=img.width*k;c.height=img.height*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.82).split(',')[1];
+}
+$('pub').onclick=async()=>{
+  const clean=s=>s.split('\n').map(l=>l.trim().replace(/^#+\s*/,'')).filter(Boolean);
+  const title=clean($('t').value).join(' '),link=$('l').value.trim();
+  if(!title)return say('سەرەتا سەردێڕ بنووسە.');
+  if(!$('tok').value||!$('repo').value){$('set').open=true;return say('سەرەتا ڕێکخستن تەواو بکە.')}
+  $('pub').disabled=true;say('بڵاو دەکرێتەوە…');
+  try{
+    const n=await load(),lines=[title,...clean($('b').value)];
+    const file=$('f').files[0];
+    if(file){const name=`news-${Date.now()}.jpg`;await put(name,await photo(file));lines.push(name)}
+    if(link)lines.push(link.replace(/\s/g,'%20'));
+    const d=new Date();lines.push(`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`);
+    await write(n,[lines.join('\n'),...n.blocks]);
+    ['t','b','l','f'].forEach(i=>$(i).value='');$('pre').style.display='none';
+    say('بڵاوکرایەوە. دوای ١ بۆ ٢ خولەک لە سایتەکە دەردەکەوێت.');await show();
+  }catch(e){say(why(e))}
+  $('pub').disabled=false;
+};
+show();
+</script></body></html>
